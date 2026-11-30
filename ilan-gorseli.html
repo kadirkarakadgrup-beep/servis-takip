@@ -85,7 +85,7 @@ Kurumsal haklar</textarea>
 <div class="card">
   <canvas id="cv" width="1080" height="1350"></canvas>
   <div style="height:12px"></div>
-  <div class="row">
+  <div class="row" style="display:none">
     <button class="main" id="dl">İndir</button>
     <button class="alt" id="share">Paylaş</button>
   </div>
@@ -98,7 +98,7 @@ Kurumsal haklar</textarea>
   <button class="alt" id="copy">Açıklamayı kopyala</button>
 </div>
 
-<div class="card">
+<div class="card" style="display:none">
   <label style="margin-top:0">Sesli okuma (kadın sesi)</label>
   <textarea id="voiceText" style="min-height:130px"></textarea>
   <div style="height:10px"></div>
@@ -116,7 +116,7 @@ Kurumsal haklar</textarea>
 
 <div class="card">
   <label style="margin-top:0">Reels videosu</label>
-  <select id="voiceName" style="width:100%;background:#fff;color:var(--dk);border:0;border-radius:12px;padding:11px 12px;font:500 16px Poppins,Arial,sans-serif">
+  <select id="voiceName" style="display:none;width:100%;background:#fff;color:var(--dk);border:0;border-radius:12px;padding:11px 12px;font:500 16px Poppins,Arial,sans-serif">
     <option value="Kore">Kore – net ve kararlı</option>
     <option value="Aoede">Aoede – hafif ve rahat</option>
     <option value="Leda">Leda – genç</option>
@@ -125,15 +125,14 @@ Kurumsal haklar</textarea>
   <div style="height:12px"></div>
   <button class="main" id="animReels" style="background:linear-gradient(135deg,#ef4444,#f59e0b)">🔥 Hareketli Reels yap (müzikli)</button>
   <label style="display:flex;gap:8px;align-items:center;margin:10px 0 14px;font-weight:600"><input type="checkbox" id="animMusic" checked style="width:20px;height:20px"> Müzik ekle</label>
-  <div class="hint" style="margin-bottom:12px">Hareketli Reels: 4 sahne (başlık + maaş sayacı, pozisyonlar, şartlar, hemen ara). Yapay zeka sesi kullanmaz, internetsiz çalışır, yaklaşık 15 saniyedir.</div>
-  <div style="border-top:1px solid rgba(255,255,255,.2);margin:6px 0 12px"></div>
-  <button class="main" id="reels">🎬 Sesli anlatımlı Reels yap</button>
-  <div class="hint" id="reelInfo">Video yaklaşık 30-60 saniyede hazırlanır. Bu sırada ekranı kapatma ve sayfadan çıkma.</div>
+  <div class="hint" style="margin-bottom:12px">Hareketli Reels: 4 sahne (başlık + maaş sayacı, pozisyonlar, şartlar, hemen ara). Yapay zeka sesi kullanmaz, internetsiz çalışır, 15 saniyedir.</div>
+  <button class="main" id="reels" style="display:none">🎬 Sesli anlatımlı Reels yap</button>
+  <div class="hint" id="reelInfo">Video yaklaşık 15 saniyede hazırlanır. Bu sırada ekranı kapatma ve sayfadan çıkma.</div>
   <canvas id="vc" width="1080" height="1920" style="width:62%;max-width:300px;margin:12px auto 0"></canvas>
   <video id="rv" controls playsinline style="width:62%;max-width:300px;display:none;margin:12px auto 0;border-radius:14px"></video>
   <div class="row" id="reelBtns" style="display:none;margin-top:12px">
     <button class="main" id="rdl">Videoyu indir</button>
-    <button class="alt" id="rsh">Paylaş</button>
+    <button class="alt" id="rsh">Reels olarak paylaş</button>
   </div>
 </div>
 
@@ -623,6 +622,126 @@ function pickMime(){
   return ['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m))||'';
 }
 let reelBlob=null,reelExt='mp4';
+// Parçalı (fragmented) MP4'ü normal MP4'e çevirir: tam süre bilgisi + tek moov. Instagram/WhatsApp ilk ~4 sn'de kesmesin diye.
+function fixMp4(buf){
+  const dv=new DataView(buf.buffer,buf.byteOffset,buf.byteLength);
+  const u32=o=>dv.getUint32(o),i32=o=>dv.getInt32(o);
+  const u64=o=>dv.getUint32(o)*4294967296+dv.getUint32(o+4);
+  const tag=o=>String.fromCharCode(buf[o],buf[o+1],buf[o+2],buf[o+3]);
+  const kids=(s,e)=>{const r=[];let p=s;while(p+8<=e){let sz=u32(p),h=8;if(sz===1){sz=u64(p+8);h=16;}else if(sz===0)sz=e-p;if(sz<h||p+sz>e)break;r.push({t:tag(p+4),s:p,h:h,e:p+sz});p+=sz;}return r;};
+  const top=kids(0,buf.length),moov=top.find(b=>b.t==='moov');
+  if(!moov||!top.some(b=>b.t==='moof'))return buf;                       // zaten normal mp4
+  const T={},order=[];let mvhd=null;
+  kids(moov.s+moov.h,moov.e).forEach(b=>{
+    if(b.t==='mvhd')mvhd=b;
+    if(b.t==='trak'){
+      const tr={trak:b,samples:[]};
+      kids(b.s+b.h,b.e).forEach(c=>{
+        if(c.t==='tkhd'){tr.tkhd=c;tr.id=u32(c.s+(buf[c.s+8]===1?28:20));}
+        if(c.t==='mdia')kids(c.s+c.h,c.e).forEach(d=>{
+          if(d.t==='mdhd'){tr.mdhd=d;tr.ts=u32(d.s+(buf[d.s+8]===1?28:20));}
+          if(d.t==='hdlr')tr.hdlr=d;
+          if(d.t==='minf'){tr.minf=d;kids(d.s+d.h,d.e).forEach(f=>{if(f.t==='stbl')kids(f.s+f.h,f.e).forEach(g=>{if(g.t==='stsd')tr.stsd=g;});});}
+        });
+      });
+      T[tr.id]=tr;order.push(tr);
+    }
+    if(b.t==='mvex')kids(b.s+b.h,b.e).forEach(c=>{if(c.t==='trex'){const t=T[u32(c.s+12)]||(T[u32(c.s+12)]={});t.dDur=u32(c.s+20);t.dSize=u32(c.s+24);t.dFlags=u32(c.s+28);}});
+  });
+  // trex tr nesnelerinden önce gelmişse birleştir
+  order.forEach(tr=>{const t=T[tr.id];if(t!==tr){tr.dDur=t.dDur;tr.dSize=t.dSize;tr.dFlags=t.dFlags;T[tr.id]=tr;}});
+  top.filter(b=>b.t==='moof').forEach(m=>{
+    let prevEnd=0,firstTraf=true;
+    kids(m.s+m.h,m.e).forEach(tf=>{
+      if(tf.t!=='traf')return;
+      let tr=null,fl=0,base=m.s,dDur=0,dSize=0,dFlags=0,hasBase=false;
+      kids(tf.s+tf.h,tf.e).forEach(c=>{
+        if(c.t==='tfhd'){
+          fl=u32(c.s+8)&0xffffff;tr=T[u32(c.s+12)];let p=c.s+16;
+          if(fl&1){base=u64(p);hasBase=true;p+=8;}
+          if(fl&2)p+=4;
+          dDur=tr.dDur||0;dSize=tr.dSize||0;dFlags=tr.dFlags||0;
+          if(fl&8){dDur=u32(p);p+=4;}
+          if(fl&0x10){dSize=u32(p);p+=4;}
+          if(fl&0x20){dFlags=u32(p);p+=4;}
+          if(!hasBase&&!(fl&0x20000)&&!firstTraf)base=prevEnd;
+        }
+        if(c.t==='tfdt'&&tr){
+          const tb=buf[c.s+8]===1?u64(c.s+12):u32(c.s+12),L=tr.samples[tr.samples.length-1];
+          if(L){const nd=Math.max(1,L.d+(tb-(tr.t||0)));tr.t=(tr.t||0)-L.d+nd;L.d=nd;}
+        }
+        if(c.t==='trun'&&tr){
+          const ver=buf[c.s+8],f=u32(c.s+8)&0xffffff,n=u32(c.s+12);let p=c.s+16,pos=prevEnd&&!hasBase&&!(fl&0x20000)&&!firstTraf?base:base,ff=null;
+          if(f&1){pos=base+i32(p);p+=4;}else if(tr.cur!=null&&tr.curFrag===m.s)pos=tr.cur;
+          if(f&4){ff=u32(p);p+=4;}
+          for(let i=0;i<n;i++){
+            let d=dDur,z=dSize,sf=dFlags,co=0;
+            if(f&0x100){d=u32(p);p+=4;}
+            if(f&0x200){z=u32(p);p+=4;}
+            if(f&0x400){sf=u32(p);p+=4;}else if(i===0&&ff!==null)sf=ff;
+            if(f&0x800){co=ver?i32(p):u32(p);p+=4;}
+            tr.samples.push({o:pos,z:z,d:d,k:!(sf&0x10000),c:co});tr.t=(tr.t||0)+d;pos+=z;
+          }
+          tr.cur=pos;tr.curFrag=m.s;prevEnd=pos;
+        }
+      });
+      firstTraf=false;
+    });
+  });
+  // parçaları (≈1 sn) sırala
+  const chunks=[];
+  order.forEach(tr=>{
+    let t=0,cur=null;tr.dur=0;
+    tr.samples.forEach((s,i)=>{const b=Math.floor(t/tr.ts);if(!cur||cur.b!==b){cur={tr:tr,b:b,i:i,n:0,z:0,t:t};chunks.push(cur);tr.chunks=(tr.chunks||[]);tr.chunks.push(cur);}cur.n++;cur.z+=s.z;t+=s.d;});
+    tr.dur=t;
+  });
+  chunks.sort((a,b)=>(a.t/a.tr.ts)-(b.t/b.tr.ts)||order.indexOf(a.tr)-order.indexOf(b.tr));
+  // yardımcılar
+  const cat=a=>{let n=0;a.forEach(x=>n+=x.length);const r=new Uint8Array(n);let p=0;a.forEach(x=>{r.set(x,p);p+=x.length;});return r;};
+  const U=(...n)=>{const r=new Uint8Array(n.length*4),d=new DataView(r.buffer);n.forEach((v,i)=>d.setUint32(i*4,v>>>0));return r;};
+  const S=s=>new Uint8Array([...s].map(c=>c.charCodeAt(0)));
+  const box=(t,...p)=>{const b=cat(p);return cat([U(b.length+8),S(t),b]);};
+  const raw=b=>buf.subarray(b.s,b.e);
+  const buildMoov=(mdatStart)=>{
+    let off=mdatStart;chunks.forEach(c=>{c.off=off;off+=c.z;});
+    let mvDur=0;const mvTs=u32(mvhd.s+(buf[mvhd.s+8]===1?28:20));
+    const traks=order.map(tr=>{
+      const sm=tr.samples,stts=[],stsc=[],stss=[],ctts=[];let anyC=false,allK=true;
+      sm.forEach((s,i)=>{
+        const l=stts[stts.length-1];if(l&&l[1]===s.d)l[0]++;else stts.push([1,s.d]);
+        if(!s.k){allK=false;}else stss.push(i+1);
+        if(s.c)anyC=true;
+      });
+      if(anyC)sm.forEach(s=>{const l=ctts[ctts.length-1];if(l&&l[1]===s.c)l[0]++;else ctts.push([1,s.c]);});
+      tr.chunks.forEach((c,i)=>{const l=stsc[stsc.length-1];if(!l||l[1]!==c.n)stsc.push([i+1,c.n,1]);});
+      const parts=[raw(tr.stsd),
+        box('stts',U(0,stts.length),...stts.map(e=>U(e[0],e[1]))),
+        ...(allK?[]:[box('stss',U(0,stss.length),...stss.map(i=>U(i)))]),
+        ...(anyC?[box('ctts',U(0x01000000,ctts.length),...ctts.map(e=>U(e[0],e[1])))]:[]),
+        box('stsc',U(0,stsc.length),...stsc.map(e=>U(e[0],e[1],e[2]))),
+        box('stsz',U(0,0,sm.length),...[U(...sm.map(s=>s.z))]),
+        box('stco',U(0,tr.chunks.length),U(...tr.chunks.map(c=>c.off)))];
+      const stbl=box('stbl',...parts);
+      const minf=box('minf',...kids(tr.minf.s+tr.minf.h,tr.minf.e).filter(k=>k.t!=='stbl').map(raw),stbl);
+      const md=cat([raw(tr.mdhd)]);const mv1=buf[tr.mdhd.s+8]===1;
+      const dv2=new DataView(md.buffer);if(mv1){dv2.setUint32(32,Math.floor(tr.dur/4294967296));dv2.setUint32(36,tr.dur%4294967296);}else dv2.setUint32(24,tr.dur);
+      const tk=cat([raw(tr.tkhd)]);const d3=new DataView(tk.buffer);const td=Math.round(tr.dur/tr.ts*mvTs);mvDur=Math.max(mvDur,td);
+      if(buf[tr.tkhd.s+8]===1){d3.setUint32(36,0);d3.setUint32(40,td);}else d3.setUint32(28,td);
+      const mdia=box('mdia',md,raw(tr.hdlr),minf);
+      return box('trak',tk,mdia);
+    });
+    const mh=cat([raw(mvhd)]);const d4=new DataView(mh.buffer);
+    if(buf[mvhd.s+8]===1){d4.setUint32(32,0);d4.setUint32(36,mvDur);}else d4.setUint32(24,mvDur);
+    return box('moov',mh,...traks);
+  };
+  const ftyp=box('ftyp',S('isom'),U(512),S('isom'),S('iso2'),S('avc1'),S('mp41'));
+  const moovLen=buildMoov(0).length,payload=chunks.reduce((a,c)=>a+c.z,0);
+  const moovBox=buildMoov(ftyp.length+moovLen+8);
+  const parts=[ftyp,moovBox,U(payload+8),S('mdat')];
+  chunks.forEach(c=>{for(let i=c.i;i<c.i+c.n;i++){const s=c.tr.samples[i];parts.push(buf.subarray(s.o,s.o+s.z));}});
+  return cat(parts);
+}
+
 async function makeReels(){
   const btn=$('reels'),info=$('reelInfo'); btn.disabled=true;
   let ac,wl;
@@ -860,7 +979,7 @@ function buildMusic(ac,bus,t0,D){
     tone(s,bass[b%4],0.28,'sawtooth',0.22,420);tone(s+beat/2,bass[b%4]*2,0.12,'square',0.05,700);
     if(D.S[1]!=null&&s>=D.S[1]-0.01){tone(s,lead[(b*2)%8],0.16,'triangle',0.09,3000);tone(s+beat/2,lead[(b*2+1)%8],0.16,'triangle',0.09,3000);}}
   D.S.slice(1).forEach(s=>noise(Math.max(0,s-0.3),0.45,900,0.32,true));
-  if(D.salN){tone(D.dingAt,1318.5,0.6,'sine',0.25,6000);tone(D.dingAt+0.09,1760,0.7,'sine',0.2,6000);}
+  if(D.salN){tone(D.dingAt,1318.5,0.7,'sine',0.6,6000);tone(D.dingAt+0.09,1760,0.8,'sine',0.55,6000);tone(D.dingAt+0.18,2349.3,0.9,'sine',0.4,7000);}
   master.gain.setValueAtTime(0.8,at(Math.max(0,D.total-1.0)));master.gain.linearRampToValueAtTime(0.0001,at(D.total));
 }
 async function makeAnim(){
@@ -882,8 +1001,9 @@ async function makeAnim(){
       info.textContent='🎬 Video kaydediliyor… '+Math.min(100,Math.round(el/D.total*100))+'%';if(el>=D.total){res();return;}setTimeout(loop,33);};loop();});
     rec.stop();await stopped;
     const type=(rec.mimeType||mime||'video/webm').split(';')[0];reelExt=type.indexOf('mp4')>-1?'mp4':'webm';reelBlob=new Blob(chunks,{type});
+    if(reelExt==='mp4'){try{info.textContent='🎞️ Video Instagram için düzenleniyor…';const fx=fixMp4(new Uint8Array(await reelBlob.arrayBuffer()));reelBlob=new Blob([fx],{type:'video/mp4'});}catch(e){console.warn('mp4 düzeltme yapılamadı',e);}}
     const rv=$('rv');rv.src=URL.createObjectURL(reelBlob);rv.style.display='block';vc.style.display='none';$('reelBtns').style.display='flex';
-    info.textContent=reelExt==='mp4'?'✅ Hareketli Reels hazır. İndirip Instagram\'da paylaşabilirsin.':'✅ Video hazır (webm). Instagram webm\'i kabul etmezse CapCut veya InShot ile açıp mp4 olarak kaydet.';
+    info.textContent=reelExt==='mp4'?'✅ Reels hazır (15 sn). Aşağıdan "Reels olarak paylaş" ile Instagram\'a gönderebilirsin.':'✅ Video hazır (webm). Instagram webm\'i kabul etmezse CapCut veya InShot ile açıp mp4 olarak kaydet.';
   }catch(err){info.textContent='Video yapılamadı: '+(err.message||err.code||err);}
   finally{btn.disabled=false;try{if(ac)ac.close();}catch(e){}try{if(wl)wl.release();}catch(e){}}
 }
