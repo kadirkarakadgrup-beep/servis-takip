@@ -115,7 +115,7 @@ Kurumsal haklar</textarea>
 </div>
 
 <div class="card">
-  <label style="margin-top:0">Reels videosu (yapay zeka kadın sesi)</label>
+  <label style="margin-top:0">Reels videosu</label>
   <select id="voiceName" style="width:100%;background:#fff;color:var(--dk);border:0;border-radius:12px;padding:11px 12px;font:500 16px Poppins,Arial,sans-serif">
     <option value="Kore">Kore – net ve kararlı</option>
     <option value="Aoede">Aoede – hafif ve rahat</option>
@@ -123,7 +123,11 @@ Kurumsal haklar</textarea>
     <option value="Zephyr">Zephyr – parlak</option>
   </select>
   <div style="height:12px"></div>
-  <button class="main" id="reels">🎬 Reels videosu yap</button>
+  <button class="main" id="animReels" style="background:linear-gradient(135deg,#ef4444,#f59e0b)">🔥 Hareketli Reels yap (müzikli)</button>
+  <label style="display:flex;gap:8px;align-items:center;margin:10px 0 14px;font-weight:600"><input type="checkbox" id="animMusic" checked style="width:20px;height:20px"> Müzik ekle</label>
+  <div class="hint" style="margin-bottom:12px">Hareketli Reels: 4 sahne (başlık + maaş sayacı, pozisyonlar, şartlar, hemen ara). Yapay zeka sesi kullanmaz, internetsiz çalışır, yaklaşık 15 saniyedir.</div>
+  <div style="border-top:1px solid rgba(255,255,255,.2);margin:6px 0 12px"></div>
+  <button class="main" id="reels">🎬 Sesli anlatımlı Reels yap</button>
   <div class="hint" id="reelInfo">Video yaklaşık 30-60 saniyede hazırlanır. Bu sırada ekranı kapatma ve sayfadan çıkma.</div>
   <canvas id="vc" width="1080" height="1920" style="width:62%;max-width:300px;margin:12px auto 0"></canvas>
   <video id="rv" controls playsinline style="width:62%;max-width:300px;display:none;margin:12px auto 0;border-radius:14px"></video>
@@ -396,6 +400,7 @@ function draw(){
   // alt yazı
   if(d.footer){ctx.textAlign='center';ctx.fillStyle='rgba(255,255,255,.9)';ctx.font=font(700,24);ctx.fillText(d.footer,W/2,1325);}
 
+  window.LAST={d:d,T:T,sal:sal,salLabel:salLabel};
   makeCaption(d);
 }
 
@@ -692,6 +697,198 @@ async function makeReels(){
     btn.disabled=false; try{ if(ac) ac.close(); }catch(e){} try{ if(wl) wl.release(); }catch(e){}
   }
 }
+// ---------- 🔥 Hareketli Reels (müzikli · 4 sahne · maaş sayacı) ----------
+const EZ={out:t=>1-Math.pow(1-t,3),back:t=>{const c=1.70158;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2);},elas:t=>t<=0?0:t>=1?1:Math.pow(2,-10*t)*Math.sin((t*10-0.75)*2*Math.PI/3)+1,cl:x=>Math.min(1,Math.max(0,x))};
+const PR=(t,a,d)=>EZ.cl((t-a)/d);
+const AEMO='"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+function aEmoji(x,ch,px,py,size,rot){x.save();x.translate(px,py);x.rotate(rot||0);x.font=size+'px '+AEMO;x.textAlign='center';x.textBaseline='middle';x.fillStyle='#000';x.fillText(ch,0,size*0.04);x.restore();}
+function salNum(s){const m=String(s).match(/\d[\d.,]*/);if(!m)return 0;let n=m[0];if(/,\d{1,2}$/.test(n))n=n.replace(/\./g,'').replace(',','.');else n=n.replace(/[.,]/g,'');return parseFloat(n)||0;}
+const fmtTL=n=>Math.round(n).toLocaleString('tr-TR');
+function condIcon(t){const s=t.toLocaleLowerCase('tr-TR');
+  if(/sgk|sigorta/.test(s))return '🛡️'; if(/yemek|öğün|mutfak/.test(s))return '🍽️'; if(/yol|servis|ulaşım/.test(s))return '🚌';
+  if(/maaş|yevmiye|\btl\b|₺|prim|ücret|bahşiş|tip/.test(s))return '💰'; if(/vardiya|saat|mesai/.test(s))return '🕒'; if(/izin|tatil/.test(s))return '🌴';
+  if(/lojman|konaklama|yatak/.test(s))return '🏠'; if(/eğitim|tecrübe|deneyim/.test(s))return '🎓'; return '✅';}
+function aStar(x,cx,cy,R,t,D,label,txt,tStart){
+  const a=PR(t,tStart,0.7); if(a<=0)return; const sc=EZ.elas(a)*(1+0.05*Math.sin(t*8));
+  x.save();x.translate(cx,cy);x.scale(sc,sc);x.rotate(Math.sin(t*3)*0.06);
+  x.shadowColor='rgba(0,0,0,.45)';x.shadowBlur=24;x.shadowOffsetY=10;
+  starPath(x,0,0,R,R*0.86,16,t*0.4);x.fillStyle='#ff3b3b';x.fill();x.shadowColor='transparent';
+  starPath(x,0,0,R*0.88,R*0.76,16,t*0.4);x.fillStyle='rgba(255,255,255,.2)';x.fill();
+  x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.font=font(700,R*0.2);x.fillText(label,0,-R*0.36);
+  const fs=fit(x,txt,700,R*0.46,R*1.45);x.font=font(700,fs);x.fillText(txt,0,R*0.04);
+  x.font=font(700,R*0.17);x.fillStyle=D.T.acc;x.fillText('★ ★ ★',0,R*0.42);
+  x.restore();
+}
+function aBg(x,t,D){
+  const T=D.T,g=x.createLinearGradient(0,0,430,1920);g.addColorStop(0,T.c1);g.addColorStop(1,T.c2);x.fillStyle=g;x.fillRect(0,0,1080,1920);
+  x.save();x.translate(540,720);x.rotate(t*0.15);
+  for(let i=0;i<16;i++){x.fillStyle='rgba(255,255,255,.065)';x.beginPath();x.moveTo(0,0);x.arc(0,0,1500,i*Math.PI/8,i*Math.PI/8+Math.PI/16);x.closePath();x.fill();}
+  x.restore();
+  const rg=x.createRadialGradient(540,720,20,540,720,720);rg.addColorStop(0,'rgba(255,255,255,.26)');rg.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=rg;x.fillRect(0,0,1080,1920);
+  D.conf.forEach(c=>{const y=((c.y+t*c.v)%1980)-30,xx=c.x+Math.sin(t*c.w+c.p)*30;x.save();x.globalAlpha=.55;x.translate(xx,y);x.rotate(t*c.r+c.p);x.fillStyle=c.c;if(c.k)x.fillRect(-c.s/2,-c.s/4,c.s,c.s/2);else{x.beginPath();x.arc(0,0,c.s/2,0,7);x.fill();}x.restore();});
+}
+function aBrand(x,t,D){
+  const w=660,h=112,px=210,py=190;
+  x.save();x.shadowColor='rgba(0,0,0,.35)';x.shadowBlur=18;x.shadowOffsetY=8;x.fillStyle=C.teal;x.beginPath();x.roundRect(px,py,w,h,56);x.fill();x.restore();
+  x.strokeStyle=D.T.acc;x.lineWidth=5;x.beginPath();x.roundRect(px,py,w,h,56);x.stroke();
+  if(logo.complete&&logo.naturalWidth){const lh=92,lw=lh*250/214;x.drawImage(logo,px+26,py+10,lw,lh);}
+  x.textAlign='left';x.textBaseline='middle';x.fillStyle='#fff';x.font=font(700,36);x.fillText('İzmir İş İlanları',px+150,py+h/2-15);
+  x.fillStyle=D.T.acc;x.font=font(700,28);x.fillText('TIME  •  Günlük yeni ilanlar',px+150,py+h/2+24);
+}
+function aTitle(x,t,D,txt,y,t0){
+  const p=EZ.back(PR(t,t0,0.55));if(p<=0)return;
+  x.save();x.translate(540,y+(1-p)*-160);x.globalAlpha=EZ.cl(p*1.4);
+  x.font=font(700,60);const w=x.measureText(txt).width+90;
+  x.shadowColor='rgba(0,0,0,.35)';x.shadowBlur=18;x.shadowOffsetY=8;x.fillStyle=D.T.acc;x.beginPath();x.roundRect(-w/2,-52,w,104,30);x.fill();x.shadowColor='transparent';
+  x.fillStyle=D.T.c1;x.textAlign='center';x.textBaseline='middle';x.fillText(txt,0,3);x.restore();
+}
+function aS0(x,t,D){
+  const T=D.T,cx=540,cy=585,R=215,bs=EZ.elas(PR(t,0.05,1.0));
+  x.save();x.translate(cx,cy);x.scale(bs,bs);x.rotate(Math.sin(t*2)*0.03);
+  x.shadowColor='rgba(0,0,0,.4)';x.shadowBlur=36;x.shadowOffsetY=14;x.fillStyle=T.acc;x.beginPath();x.arc(0,0,R+14,0,7);x.fill();x.shadowColor='transparent';
+  const cg=x.createRadialGradient(-50,-60,20,0,0,R);cg.addColorStop(0,'#fff');cg.addColorStop(1,'#e8eef5');x.fillStyle=cg;x.beginPath();x.arc(0,0,R,0,7);x.fill();
+  aEmoji(x,T.e[0],0,10,270,Math.sin(t*3)*0.08);x.restore();
+  for(let i=0;i<4;i++){const a=PR(t,0.25+i*0.14,0.6);if(a<=0)continue;const ang=-Math.PI/2+i*Math.PI/2+Math.PI/4+t*0.7,ox=cx+Math.cos(ang)*330,oy=cy+Math.sin(ang)*330*0.75,sc=EZ.elas(a);
+    x.save();x.translate(ox,oy);x.scale(sc,sc);x.shadowColor='rgba(0,0,0,.3)';x.shadowBlur=16;x.shadowOffsetY=6;x.fillStyle='#fff';x.beginPath();x.arc(0,0,58,0,7);x.fill();x.shadowColor='transparent';
+    x.strokeStyle=T.acc;x.lineWidth=7;x.beginPath();x.arc(0,0,58,0,7);x.stroke();aEmoji(x,T.e[i+1],0,3,76,Math.sin(t*4+i)*0.2);x.restore();}
+  if(D.sal){const v=D.salN*EZ.out(PR(t,1.0,1.4));aStar(x,830,815,140,t,D,D.salLabel,fmtTL(v)+' TL',0.7);}
+  const H=D.hl;let y=960;
+  H.top.forEach((l,i)=>{const p=EZ.back(PR(t,0.3+i*0.15,0.5));if(p<=0)return;
+    x.save();x.globalAlpha=EZ.cl(p*1.5);x.translate(540,y+i*H.ts*1.04+(1-p)*120);x.font=font(700,H.ts);x.textAlign='center';x.textBaseline='alphabetic';
+    x.shadowColor='rgba(0,0,0,.5)';x.shadowOffsetY=7;x.fillStyle='#fff';x.fillText(l,0,H.ts*0.86);x.restore();});
+  y+=H.top.length*H.ts*1.04+8;
+  const rp=EZ.elas(PR(t,0.3+H.top.length*0.15+0.1,0.8)),ribH=H.rs*1.32;
+  if(rp>0){x.save();x.font=font(700,H.rs);const rw=Math.min(940,x.measureText(H.last).width+80);x.translate(540,y+ribH/2);const pul=1+0.02*Math.sin(t*6);x.scale(rp*pul,rp*pul);x.rotate((1-rp)*-0.08);
+    x.shadowColor='rgba(0,0,0,.4)';x.shadowBlur=20;x.shadowOffsetY=10;x.fillStyle=T.acc;x.beginPath();x.roundRect(-rw/2,-ribH/2,rw,ribH,26);x.fill();x.shadowColor='transparent';
+    x.fillStyle=T.c1;x.textAlign='center';x.textBaseline='middle';x.fillText(H.last,0,H.rs*0.05);x.restore();}
+  y+=ribH+34;
+  if(D.d.location){const p=EZ.out(PR(t,1.2,0.5));if(p>0){x.save();x.globalAlpha=p;x.translate((1-p)*-700,0);const fs=fit(x,D.d.location,700,42,720);x.font=font(700,fs);const pw=x.measureText(D.d.location).width+130;
+    x.shadowColor='rgba(0,0,0,.3)';x.shadowBlur=14;x.shadowOffsetY=6;x.fillStyle='#fff';x.beginPath();x.roundRect(540-pw/2,y,pw,92,46);x.fill();x.shadowColor='transparent';
+    x.fillStyle='#ef4444';x.beginPath();x.arc(540-pw/2+50,y+46,22,0,7);x.fill();x.fillStyle='#fff';x.beginPath();x.arc(540-pw/2+50,y+46,8,0,7);x.fill();
+    x.fillStyle=T.c1;x.textAlign='left';x.textBaseline='middle';x.fillText(D.d.location,540-pw/2+90,y+48);x.restore();}}
+  y+=92+30;
+  if(D.d.subtitle){const p=PR(t,1.7,0.5);if(p>0){x.save();x.globalAlpha=p;x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';
+    const wl=wrapWords(x,D.d.subtitle.split(/\s+/),500,38,900).slice(0,2);x.font=font(500,38);wl.forEach((l,i)=>x.fillText(l,540,y+24+i*50));x.restore();}}
+}
+function aS1(x,t,D){
+  const T=D.T,P=D.d.positions,n=Math.min(6,P.length),extra=P.length-n;
+  aTitle(x,t,D,'👥 AÇIK POZİSYONLAR',410,0.05);
+  const ch=n<=3?190:n<=4?170:n<=5?140:120,gap=24;let y0=540;
+  for(let i=0;i<n;i++){const a=EZ.back(PR(t,0.35+i*0.3,0.55));if(a<=0)continue;const y=y0+i*(ch+gap);
+    x.save();x.globalAlpha=EZ.cl(a*1.5);x.translate((1-a)*900,0);
+    x.shadowColor='rgba(0,0,0,.35)';x.shadowBlur=20;x.shadowOffsetY=8;x.fillStyle='#fff';x.beginPath();x.roundRect(70,y,940,ch,34);x.fill();x.shadowColor='transparent';
+    x.fillStyle=T.mark;x.beginPath();x.roundRect(70,y,16,ch,[34,0,0,34]);x.fill();
+    const cr=ch*0.3,cxx=150,cyy=y+ch/2,ck=EZ.out(PR(t,0.6+i*0.3,0.4));
+    x.fillStyle=T.mark;x.beginPath();x.arc(cxx,cyy,cr,0,7);x.fill();
+    x.strokeStyle='#fff';x.lineWidth=cr*0.22;x.lineCap='round';x.lineJoin='round';x.beginPath();x.moveTo(cxx-cr*0.45,cyy+cr*0.05);
+    if(ck>0.5)x.lineTo(cxx-cr*0.1,cyy+cr*0.4);else x.lineTo(cxx-cr*0.45+(cr*0.35)*(ck*2),cyy+cr*0.05+(cr*0.35)*(ck*2));
+    if(ck>0.5)x.lineTo(cxx-cr*0.1+(cr*0.62)*((ck-0.5)*2),cyy+cr*0.4-(cr*0.85)*((ck-0.5)*2));x.stroke();
+    const fs=fit(x,P[i],700,ch*0.4,740);x.font=font(700,fs);x.fillStyle=T.c1;x.textAlign='left';x.textBaseline='middle';x.fillText(P[i],150+cr+30,cyy+2);
+    x.restore();}
+  if(extra>0){const p=PR(t,0.35+n*0.3,0.4);if(p>0){x.save();x.globalAlpha=p;x.fillStyle=T.acc;x.font=font(700,46);x.textAlign='center';x.textBaseline='middle';x.fillText('+ '+extra+' pozisyon daha',540,y0+n*(ch+gap)+30);x.restore();}}
+  [[110,1520,1,0],[970,1500,2,1.7]].forEach(e=>{const a=EZ.elas(PR(t,0.4,0.8));x.save();x.globalAlpha=1;aEmoji(x,T.e[e[2]],e[0],e[1]+Math.sin(t*3+e[3])*22,130*a,Math.sin(t*2+e[3])*0.2);x.restore();});
+}
+function aS2(x,t,D){
+  const T=D.T,Cn=D.d.conditions,n=Math.min(7,Cn.length);
+  aTitle(x,t,D,'📋 ÇALIŞMA ŞARTLARI',410,0.05);
+  const ch=n<=4?142:n<=5?128:n<=6?108:96,gap=20,y0=520;
+  for(let i=0;i<n;i++){const a=EZ.elas(PR(t,0.3+i*0.26,0.7));if(a<=0)continue;const y=y0+i*(ch+gap),dir=i%2?1:-1;
+    x.save();x.globalAlpha=EZ.cl(a*1.5);x.translate((1-a)*dir*900,0);
+    x.fillStyle='rgba(0,0,0,.36)';x.beginPath();x.roundRect(70,y,940,ch,ch/2);x.fill();x.strokeStyle=T.acc;x.lineWidth=5;x.stroke();
+    aEmoji(x,condIcon(Cn[i]),135,y+ch/2,ch*0.5,0);
+    const fs=fit(x,Cn[i],700,ch*0.42,760);x.font=font(700,fs);x.fillStyle='#fff';x.textAlign='left';x.textBaseline='middle';x.fillText(Cn[i],195,y+ch/2+2);x.restore();}
+  if(D.sal)aStar(x,840,1500,130,t,D,D.salLabel,fmtTL(D.salN)+' TL',0.3+n*0.26);
+}
+function aS3(x,t,D){
+  const T=D.T,ph=D.d.phones.slice(0,4);
+  const tp=EZ.back(PR(t,0.05,0.5));
+  x.save();x.translate(540,470);x.scale(Math.max(0.01,tp),Math.max(0.01,tp));x.rotate(Math.sin(t*14)*0.012);
+  x.textAlign='center';x.textBaseline='middle';x.font=font(700,84);x.shadowColor='rgba(0,0,0,.5)';x.shadowOffsetY=7;x.fillStyle='#fff';x.fillText('BAŞVURU İÇİN',0,-52);
+  x.fillStyle=T.acc;x.font=font(700,108);x.fillText('HEMEN ARA!',0,66);x.restore();
+  for(let k=0;k<3;k++){const q=((t*0.9+k/3)%1);x.save();x.globalAlpha=(1-q)*0.55;x.strokeStyle=T.acc;x.lineWidth=8;x.beginPath();x.arc(540,790,90+q*200,0,7);x.stroke();x.restore();}
+  const pe=EZ.elas(PR(t,0.2,0.8));aEmoji(x,'📞',540,790,190*pe,Math.sin(t*16)*0.22);
+  const n=ph.length,bh=n<=2?160:n==3?126:108,gap=n<=2?26:18,y0=960;
+  ph.forEach((p,i)=>{const a=EZ.back(PR(t,0.7+i*0.25,0.5));if(a<=0)return;const y=y0+i*(bh+gap),pul=1+0.025*Math.sin(t*6+i);
+    x.save();x.translate(540,y+bh/2);x.scale(a*pul,a*pul);x.shadowColor='rgba(0,0,0,.4)';x.shadowBlur=22;x.shadowOffsetY=10;x.fillStyle=T.acc;x.beginPath();x.roundRect(-460,-bh/2,920,bh,bh/2);x.fill();x.shadowColor='transparent';
+    x.strokeStyle='#fff';x.lineWidth=6;x.setLineDash([22,16]);x.lineDashOffset=-t*40;x.beginPath();x.roundRect(-448,-bh/2+12,896,bh-24,(bh-24)/2);x.stroke();x.setLineDash([]);
+    const fs=fit(x,p,700,bh*0.52,760);x.font=font(700,fs);x.fillStyle=T.c1;x.textAlign='center';x.textBaseline='middle';x.fillText('📞 '+p,0,3);x.restore();});
+  const yb=y0+n*(bh+gap)+10,pb=EZ.back(PR(t,1.3,0.6));
+  if(pb>0){x.save();x.globalAlpha=EZ.cl(pb);x.translate(540,yb+(1-pb)*80);x.font=font(700,44);const msg='👇 İş arayan arkadaşını etiketle';const w=x.measureText(msg).width+80;
+    x.fillStyle='#fff';x.beginPath();x.roundRect(-w/2,0,w,92,46);x.fill();x.fillStyle=T.c1;x.textAlign='center';x.textBaseline='middle';x.fillText(msg,0,48);
+    x.font=font(700,36);x.fillStyle='#fff';x.fillText('🔖 Kaydet  •  📤 Paylaş  •  ❤️ Takip et',0,150);x.restore();}
+  if(D.d.footer){x.save();x.globalAlpha=PR(t,1.8,0.5);x.fillStyle='rgba(255,255,255,.9)';x.font=font(700,30);x.textAlign='center';x.textBaseline='middle';x.fillText(D.d.footer,540,1668);x.restore();}
+}
+function aSweep(x,t,D){
+  D.S.slice(1).forEach(b=>{const p=PR(t,b-0.28,0.56);if(p<=0||p>=1)return;const cxx=-500+EZ.out(p)*2080;
+    x.save();x.fillStyle=D.T.acc;x.beginPath();x.moveTo(cxx,0);x.lineTo(cxx+560,0);x.lineTo(cxx+300,1920);x.lineTo(cxx-260,1920);x.closePath();x.fill();
+    x.fillStyle='#fff';x.beginPath();x.moveTo(cxx+560,0);x.lineTo(cxx+620,0);x.lineTo(cxx+360,1920);x.lineTo(cxx+300,1920);x.closePath();x.fill();x.restore();});
+}
+function aProg(x,t,D){
+  const n=D.S.length,gap=12,w=(960-gap*(n-1))/n;
+  D.S.forEach((s,i)=>{const e=i<n-1?D.S[i+1]:D.total,f=EZ.cl((t-s)/(e-s));x.fillStyle='rgba(255,255,255,.3)';x.beginPath();x.roundRect(60+i*(w+gap),1730,w,10,5);x.fill();
+    if(f>0){x.fillStyle='#fff';x.beginPath();x.roundRect(60+i*(w+gap),1730,w*f,10,5);x.fill();}});
+}
+function animFrame(x,t,D){
+  x.setTransform(1,0,0,1,0,0);x.globalAlpha=1;x.shadowColor='transparent';x.lineCap='butt';x.setLineDash([]);
+  aBg(x,t,D);aBrand(x,t,D);
+  let si=0;D.S.forEach((s,i)=>{if(t>=s)si=i;});
+  D.sc[si](x,t-D.S[si]+(si===0?0.5:0),D);
+  aSweep(x,t,D);aProg(x,t,D);
+}
+function prepAnim(){
+  const L=window.LAST;if(!L)throw new Error('Önce ilan bilgilerini doldur.');
+  const x=$('vc').getContext('2d'),d=L.d;
+  const D={d:d,T:L.T,sal:L.sal,salLabel:L.salLabel,salN:L.sal?salNum(L.sal):0};
+  const words=upperTr(d.headline||'PERSONEL ARANIYOR!').split(/\s+/).filter(Boolean),last=words.pop()||'';
+  let ts=108,top=[];
+  if(words.length){for(ts=108;ts>=44;ts-=4){top=wrapWords(x,words,700,ts,900);x.font=font(700,ts);if(top.length<=3&&(top.length<=2||ts<=84)&&top.every(l=>x.measureText(l).width<=900))break;}}
+  D.hl={top:top,ts:ts,last:last,rs:fit(x,last,700,top.length?Math.min(ts*1.1,118):118,860)};
+  const sc=[[aS0,3.8]];if(d.positions.length)sc.push([aS1,3.8]);if(d.conditions.length)sc.push([aS2,3.6]);sc.push([aS3,4.0]);
+  D.sc=sc.map(s=>s[0]);D.S=[];let tt=0;sc.forEach(s=>{D.S.push(tt);tt+=s[1];});D.total=tt;D.dingAt=1.9;
+  const R=rng(5),cols=[L.T.acc,'#ffffff','#ff6b9d','#6ee7ff','#a7f3d0'];D.conf=[];
+  for(let i=0;i<46;i++)D.conf.push({x:R()*1080,y:R()*1980,v:40+R()*80,w:1+R()*2,p:R()*6,r:R()*3,s:8+R()*14,c:cols[i%5],k:i%3?1:0});
+  return D;
+}
+function buildMusic(ac,bus,t0,D){
+  const nb=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+  const master=ac.createGain();master.gain.value=0.8;master.connect(bus);const at=s=>t0+s;
+  const kick=s=>{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.setValueAtTime(160,at(s));o.frequency.exponentialRampToValueAtTime(42,at(s)+0.14);g.gain.setValueAtTime(0.95,at(s));g.gain.exponentialRampToValueAtTime(0.001,at(s)+0.2);o.connect(g);g.connect(master);o.start(at(s));o.stop(at(s)+0.22);};
+  const noise=(s,dur,hz,vol,bp)=>{const n=ac.createBufferSource();n.buffer=nb;const f=ac.createBiquadFilter();f.type=bp?'bandpass':'highpass';f.frequency.value=hz;const g=ac.createGain();g.gain.setValueAtTime(vol,at(s));g.gain.exponentialRampToValueAtTime(0.001,at(s)+dur);n.connect(f);f.connect(g);g.connect(master);n.start(at(s));n.stop(at(s)+dur+0.02);};
+  const tone=(s,fr,dur,type,vol,lp)=>{const o=ac.createOscillator(),g=ac.createGain(),f=ac.createBiquadFilter();o.type=type;o.frequency.value=fr;f.type='lowpass';f.frequency.value=lp||2500;g.gain.setValueAtTime(0.0001,at(s));g.gain.exponentialRampToValueAtTime(vol,at(s)+0.01);g.gain.exponentialRampToValueAtTime(0.001,at(s)+dur);o.connect(f);f.connect(g);g.connect(master);o.start(at(s));o.stop(at(s)+dur+0.05);};
+  const beat=0.5,bass=[110,110,130.81,98],lead=[440,523.25,587.33,659.25,587.33,523.25,440,392];
+  for(let b=0;b*beat<D.total+0.3;b++){const s=b*beat;kick(s);if(b%2===1)noise(s,0.14,1800,0.28);noise(s+beat/2,0.05,7500,0.1);
+    tone(s,bass[b%4],0.28,'sawtooth',0.22,420);tone(s+beat/2,bass[b%4]*2,0.12,'square',0.05,700);
+    if(D.S[1]!=null&&s>=D.S[1]-0.01){tone(s,lead[(b*2)%8],0.16,'triangle',0.09,3000);tone(s+beat/2,lead[(b*2+1)%8],0.16,'triangle',0.09,3000);}}
+  D.S.slice(1).forEach(s=>noise(Math.max(0,s-0.3),0.45,900,0.32,true));
+  if(D.salN){tone(D.dingAt,1318.5,0.6,'sine',0.25,6000);tone(D.dingAt+0.09,1760,0.7,'sine',0.2,6000);}
+  master.gain.setValueAtTime(0.8,at(Math.max(0,D.total-1.0)));master.gain.linearRampToValueAtTime(0.0001,at(D.total));
+}
+async function makeAnim(){
+  const btn=$('animReels'),info=$('reelInfo');btn.disabled=true;let ac,wl;
+  try{
+    await fontsReady();draw();
+    const D=prepAnim(),vc=$('vc'),vx=vc.getContext('2d'),music=$('animMusic').checked;
+    ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
+    const dest=ac.createMediaStreamDestination(),mime=pickMime();
+    const tracks=[...vc.captureStream(30).getVideoTracks()];if(music)tracks.push(...dest.stream.getAudioTracks());
+    const rec=new MediaRecorder(new MediaStream(tracks),mime?{mimeType:mime,videoBitsPerSecond:6000000}:{});
+    const chunks=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+    const stopped=new Promise(r=>{rec.onstop=r;});
+    try{if(navigator.wakeLock)wl=await navigator.wakeLock.request('screen');}catch(e){}
+    const t0=ac.currentTime+0.3;
+    if(music){const bus=ac.createGain();bus.gain.value=0.9;bus.connect(dest);const mon=ac.createGain();mon.gain.value=0.3;bus.connect(mon);mon.connect(ac.destination);buildMusic(ac,bus,t0,D);}
+    animFrame(vx,0,D);info.textContent='🎬 Video kaydediliyor… ekranı kapatma.';rec.start(250);
+    await new Promise(res=>{const loop=()=>{const el=Math.max(0,ac.currentTime-t0);animFrame(vx,el,D);
+      info.textContent='🎬 Video kaydediliyor… '+Math.min(100,Math.round(el/D.total*100))+'%';if(el>=D.total){res();return;}setTimeout(loop,33);};loop();});
+    rec.stop();await stopped;
+    const type=(rec.mimeType||mime||'video/webm').split(';')[0];reelExt=type.indexOf('mp4')>-1?'mp4':'webm';reelBlob=new Blob(chunks,{type});
+    const rv=$('rv');rv.src=URL.createObjectURL(reelBlob);rv.style.display='block';vc.style.display='none';$('reelBtns').style.display='flex';
+    info.textContent=reelExt==='mp4'?'✅ Hareketli Reels hazır. İndirip Instagram\'da paylaşabilirsin.':'✅ Video hazır (webm). Instagram webm\'i kabul etmezse CapCut veya InShot ile açıp mp4 olarak kaydet.';
+  }catch(err){info.textContent='Video yapılamadı: '+(err.message||err.code||err);}
+  finally{btn.disabled=false;try{if(ac)ac.close();}catch(e){}try{if(wl)wl.release();}catch(e){}}
+}
+$('animReels').onclick=()=>{$('rv').style.display='none';$('vc').style.display='block';$('reelBtns').style.display='none';makeAnim();};
+
 $('reels').onclick=()=>{$('rv').style.display='none';$('vc').style.display='block';$('reelBtns').style.display='none';makeReels();};
 $('rdl').onclick=()=>{if(!reelBlob)return;const a=document.createElement('a');a.href=URL.createObjectURL(reelBlob);a.download='ilan-reels-'+Date.now()+'.'+reelExt;a.click();};
 $('rsh').onclick=async()=>{
